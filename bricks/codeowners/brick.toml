@@ -1,0 +1,10 @@
+name = "CODEOWNERS"
+
+[[actions]]
+action = "insert_file"
+
+if_file_exists = "pass"
+
+sources = [
+    ".github/CODEOWNERS"
+]
