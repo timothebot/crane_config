@@ -1,34 +1,18 @@
-name: Rust Code Checks
+
+name: "Build and Release"
 
 on:
-  pull_request:
+  workflow_dispatch:
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
-  cancel-in-progress: true
+env:
+  CARGO_INCREMENTAL: 0
+  BINARY_NAME: "add_name"
+
+permissions:
+  contents: write
 
 jobs:
-  lint:
-    name: Lint
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-
-      # make sure all code has been formatted with rustfmt
-      - run: rustup component add rustfmt
-      - name: check rustfmt
-        run: cargo fmt -- --check --color always
-
-      # run clippy to verify we have no warnings
-      - run: rustup component add clippy
-      - run: cargo fetch
-      - name: cargo clippy
-        run: cargo clippy --all-targets -- -D warnings
-
-  test:
-    name: Test
+  release:
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -42,21 +26,75 @@ jobs:
             os: ubuntu-latest
           - target: aarch64-unknown-linux-gnu
             os: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Get version
+        id: get_version
+        uses: SebRollen/toml-action@v1.2.0
+        with:
+          file: Cargo.toml
+          field: package.version
+      - name: Install Rust
+        uses: actions-rs/toolchain@v1
+        with:
+          toolchain: stable
+          profile: minimal
+          override: true
+          target: ${{ matrix.target }}
+      - name: Setup cache
+        uses: Swatinem/rust-cache@v2.8.1
+        with:
+          key: ${{ matrix.target }}
+      - name: Install cross
+        if: ${{ runner.os == 'Linux' }}
+        uses: actions-rs/cargo@v1
+        with:
+          command: install
+          args: --color=always --git=https://github.com/cross-rs/cross.git --locked --rev=e281947ca900da425e4ecea7483cfde646c8a1ea --verbose cross
+      - name: Build binary
+        uses: actions-rs/cargo@v1
+        with:
+          command: build
+          args: --release --locked --target=${{ matrix.target }} --color=always --verbose
+          use-cross: ${{ runner.os == 'Linux' }}
+      - name: Package (*nix)
+        run: |
+          tar -c -C target/${{ matrix.target }}/release/ $BINARY_NAME |
+              gzip --best > \
+              $BINARY_NAME-${{ steps.get_version.outputs.value }}-${{ matrix.target }}.tar.gz
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: |
+            *.tar.gz
+            *.zip
+            Cargo.lock
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          files: |
+            *.tar.gz
+            *.zip
+            Cargo.lock
+          name: v${{ steps.get_version.outputs.value }}
+          tag_name: ${{ github.ref_name }}
+
+  publish-crates:
+    name: Publish to crates.io
+    runs-on: ubuntu-latest
+    needs: [release]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo fetch
-      - name: cargo test build
-        run: cargo build --tests --release
-      - name: cargo test
-        shell: bash
-        run: cargo test --release
-      - name: detects powershell
-        if: ${{ matrix.os != 'macos-14' }}
-        shell: pwsh
-        run: cargo test --release -- --ignored is_powershell_true
-      - name: doesn't detect powershell
-        if: ${{ matrix.os != 'macos-14' }}
-        shell: bash
-        run: cargo test --release -- --ignored is_powershell_false
+      - name: Publish to crates.io
+        run: cargo publish --token ${{ secrets.CARGO_REGISTRY_TOKEN }}
