@@ -1,0 +1,22 @@
+name = "cargo_metadata"
+
+[[actions]]
+action = "modify_file"
+sources = ["Cargo.toml"]
+type = "append"
+content = "\nauthors = [ \"timothebot\" ]"
+selector = "regex:name = \\x22.+\\x22"
+
+[[actions]]
+action = "modify_file"
+sources = ["Cargo.toml"]
+type = "append"
+content = "\ndescription = \"\""
+selector = "regex:name = \\x22.+\\x22"
+
+[[actions]]
+action = "modify_file"
+sources = ["Cargo.toml"]
+type = "append"
+content = "\nlicense = \"MIT\""
+selector = "regex:name = \\x22.+\\x22"

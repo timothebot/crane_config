@@ -1,0 +1,8 @@
+name = "serde"
+
+[[actions]]
+action = "modify_file"
+sources = ["Cargo.toml"]
+type = "append"
+content = "serde = { version = \"1.0\", features = [\"derive\"] }"
+selector = "[dependencies]"
