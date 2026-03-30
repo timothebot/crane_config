@@ -1,0 +1,10 @@
+name = "gh_action_mdbook"
+
+[[actions]]
+action = "insert_file"
+
+if_file_exists = "pass"
+
+sources = [
+    ".github/workflows/book.yml"
+]
